@@ -159,6 +159,27 @@ docker compose exec detectarisco python scripts/gerar_carga.py
 docker compose exec detectarisco python scripts/analisar_rastro.py --ultimos 300
 ```
 
+## Monitoramento estatístico (AV2 Parte 2)
+
+Percentis do tempo de resposta de `POST /estimar_risco` e drift entre um conjunto de **referência** (amostra do treino) e um de **produção** (uso realista), nas variáveis escolhidas na Parte 1: **PSI** de `fase_dia` (entrada) e **KS** de `prob_alto` (saída).
+
+- **Relatório (1 página):** [docs/RELATORIO_AV2_P2.md](docs/RELATORIO_AV2_P2.md) ([PDF](docs/RELATORIO_AV2_P2.pdf))
+- **Manual detalhado dos scripts e do dashboard:** [docs/MONITORAMENTO_AV2.md](docs/MONITORAMENTO_AV2.md)
+
+Resultado (600 pedidos): p50 11,9 ms, p90 14,2 ms, **p95 23,4 ms**, p99 30,6 ms. Cumpre um SLA de p95 < 400 ms com folga. Drift de uso detectado: PSI(`fase_dia`) = 0,53 e KS(`prob_alto`) D = 0,41.
+
+```bash
+uv sync --locked --group analise                                       # scipy, matplotlib, streamlit
+# com o serviço no ar:
+uv run python scripts/montar_conjuntos.py                              # conjuntos/referencia.csv e producao.csv
+uv run python scripts/submeter_conjunto.py conjuntos/referencia.csv    # -> resultados/referencia.csv
+uv run python scripts/submeter_conjunto.py conjuntos/producao.csv      # -> resultados/producao.csv
+# não precisam do serviço (usam os CSVs versionados):
+uv run python scripts/relatorio_latencia.py resultados/referencia.csv resultados/producao.csv --graficos docs/img
+uv run python scripts/calcular_drift.py --graficos docs/img
+uv run streamlit run dashboard/app.py                                  # dashboard: coleta, latência e drift
+```
+
 ## Retreinar (opcional)
 
 `POST /treinar` roda o pipeline completo (`build_dataset.py normalize` → `build_dataset.py build` → `train.py`) e recarrega o modelo sem reiniciar o serviço. Requer os CSVs brutos da PRF (variante `todas_causas_tipos`) em `csvs/`.
@@ -196,9 +217,17 @@ src/
 scripts/
 ├─ gerar_carga.py               # carga sorteada do conjunto de treino (referência / drift)
 ├─ analisar_rastro.py           # KS / PSI do rastro contra a referência
-└─ gerar_planilha_metricas.py   # dois scrapes do /metrics -> docs/metricas.xlsx
+├─ gerar_planilha_metricas.py   # dois scrapes do /metrics -> docs/metricas.xlsx
+├─ montar_conjuntos.py          # AV2 P2: conjuntos de referência e de produção
+├─ submeter_conjunto.py         # AV2 P2: envia um conjunto, mede o tempo e casa com o rastro
+├─ relatorio_latencia.py        # AV2 P2: p50/p90/p95/p99, SLA, boxplot e violino
+├─ calcular_drift.py            # AV2 P2: PSI(fase_dia) e KS(prob_alto)
+└─ estatisticas.py              # funções compartilhadas pelos scripts e pelo dashboard
+dashboard/app.py      # Streamlit: coleta, latência e drift
+conjuntos/            # conjuntos de referência e de produção (CSV)
+resultados/           # uma linha por pedido submetido (CSV)
 models/               # model.pkl, metadata.json, perfis.parquet, jurisdicao.parquet
-docs/                 # ARQUITETURA.md, RASTRO.md, METRICAS.md, metricas.xlsx
+docs/                 # ARQUITETURA.md, RASTRO.md, METRICAS.md, metricas.xlsx, MONITORAMENTO_AV2.md, RELATORIO_AV2_P2.*
 logs/                 # inferencia.jsonl (gerado pelo serviço, fora do git)
 evidencias/           # curls e screenshots do Swagger
 ```
@@ -211,6 +240,7 @@ CI (`.github/workflows/ci.yml`): a cada push, sobe o serviço com Docker, roda o
 |---|---|
 | **Ferramenta** | Claude (Anthropic), via Claude Code |
 | **O que foi pedido** | Revisar o repositório a partir da lista de itens obrigatórios e requisitos da entrega. Ajustes no README. |
+| **AV2 Parte 2** | Avaliar o estado do projeto frente ao enunciado, planejar e implementar os scripts de conjuntos, submissão, percentis e KS/PSI, o dashboard Streamlit e os gráficos, executar a coleta e redigir o relatório e o manual. A escolha das variáveis monitoradas (`fase_dia`, `prob_alto`) e dos extras foi confirmada pela equipe. |
 
 ## Licença
 

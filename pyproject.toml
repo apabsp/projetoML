@@ -14,3 +14,11 @@ dependencies = [
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+# Analise da AV2 Parte 2 (scripts/ e dashboard/). Fora da imagem Docker do servico.
+analise = [
+    "scipy>=1.13",
+    "matplotlib>=3.9",
+    "streamlit>=1.40",
+]
